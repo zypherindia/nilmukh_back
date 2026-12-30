@@ -51,6 +51,11 @@ const updateCustomerOrderShippingAddress = require('@/components/ecommerce/order
 const downloadCustomerOrderInvoice = require('@/components/ecommerce/order/downloadCustomerOrderInvoice');
 const downloadEyolizOrderInvoice = require('@/components/ecommerce/order/downloadEyolizOrderInvoice');
 const downloadCustomerOrderProductPhotos = require('@/components/ecommerce/order/downloadCustomerOrderProductPhotos');
+const listProductReviews = require('@/components/ecommerce/review/listProductReviews');
+const getOrderReviews = require('@/components/ecommerce/review/getOrderReviews');
+const upsertOrderReviews = require('@/components/ecommerce/review/upsertOrderReviews');
+const uploadReviewMedia = require('@/components/ecommerce/review/uploadReviewMedia');
+const reviewMediaUpload = require('@/middleware/multer/reviewMediaUpload');
 
 const router = express.Router();
 
@@ -96,10 +101,23 @@ router.route('/products/:slug/similar')
     withDatabase(listSimilarEcommerceProducts.controller),
   );
 
+router.route('/products/:slug/reviews')
+  .get(
+    validate(listProductReviews.validationSchema),
+    withDatabase(listProductReviews.controller),
+  );
+
 router.route('/products/:slug')
   .get(
     validate(getEcommerceProduct.validationSchema),
     withDatabase(getEcommerceProduct.controller),
+  );
+
+router.route('/reviews/media')
+  .post(
+    ecommerceCustomerRoute,
+    reviewMediaUpload.single('file'),
+    uploadReviewMedia.controller,
   );
 
 router.route('/auth/check-mobile')
@@ -309,6 +327,18 @@ router.route('/orders/:order_id/items')
     ecommerceCustomerRoute,
     validate(listCustomerOrderItems.validationSchema),
     withDatabase(listCustomerOrderItems.controller),
+  );
+
+router.route('/orders/:order_id/reviews')
+  .get(
+    ecommerceCustomerRoute,
+    validate(getOrderReviews.validationSchema),
+    withDatabase(getOrderReviews.controller),
+  )
+  .put(
+    ecommerceCustomerRoute,
+    validate(upsertOrderReviews.validationSchema),
+    withDatabase(upsertOrderReviews.controller),
   );
 
 router.route('/orders/:order_id/shipping-address')

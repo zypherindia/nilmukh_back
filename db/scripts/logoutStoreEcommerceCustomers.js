@@ -2,7 +2,7 @@
  * Soft-logout all ecommerce website customers for a store (or every store).
  * Marks customer party sessions deleted in DB so the next API call fails auth.
  *
- * Usage (from celestia_back):
+ * Usage (from nilmukh_back):
  *   node db/scripts/logoutStoreEcommerceCustomers.js --store-id=<uuid>
  *   node db/scripts/logoutStoreEcommerceCustomers.js --store-id=<uuid> --apply
  *   node db/scripts/logoutStoreEcommerceCustomers.js --all-stores --apply

@@ -76,7 +76,17 @@ exports.controller = async (req, res, next, db) => {
           FROM inventories i
           WHERE i.product_id = p.id
             AND i.store_id = $1
-        ), 0) AS total_stock
+        ), 0) AS total_stock,
+        COALESCE((
+          SELECT ROUND(AVG(r.rating)::numeric, 1)
+          FROM reviews r
+          WHERE r.product_id = p.id
+        ), 0) AS rating,
+        COALESCE((
+          SELECT COUNT(*)::int
+          FROM reviews r
+          WHERE r.product_id = p.id
+        ), 0) AS review_count
       FROM products p
       INNER JOIN product_store_details psd
         ON psd.product_id = p.id

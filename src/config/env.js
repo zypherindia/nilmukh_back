@@ -44,7 +44,7 @@ const env = {
   smsSenderId: process.env.SMS_SENDER_ID,
   smsOtpTemplate: process.env.SMS_OTP_TEMPLATE,
 
-  // Ecommerce (Celestia / Evoliz may differ)
+  // Ecommerce (nilmukh / Evoliz may differ)
   minOrderAmount: process.env.MIN_ORDER_AMOUNT,
 };
 
@@ -110,7 +110,7 @@ const envSchema = Joi.object({
   smsOtpTemplate: Joi.string().required(),
 
   minOrderAmount: Joi.number().required().min(0).messages({
-    'any.required': 'MIN_ORDER_AMOUNT is required (e.g. 1000 for Celestia, 0 or brand value for Evoliz)',
+    'any.required': 'MIN_ORDER_AMOUNT is required (e.g. 1000 for nilmukh, 0 or brand value for Evoliz)',
     'number.base': 'MIN_ORDER_AMOUNT must be a number',
   }),
 });

@@ -5,15 +5,15 @@ const path = require('path');
 /** Set to 1 for production. Use 6 to demo multipage product spread. */
 const DEMO_LINE_REPEAT = 1;
 
-const CELESTIA_LOGO_PATH = path.join(
+const nilmukh_LOGO_PATH = path.join(
   __dirname,
-  '../../../assets/brand/Celestia_Logo.png',
+  '../../../assets/brand/nilmukh_Logo.png',
 );
 
-function loadCelestiaLogo() {
+function loadnilmukhLogo() {
   try {
-    if (fs.existsSync(CELESTIA_LOGO_PATH)) {
-      return fs.readFileSync(CELESTIA_LOGO_PATH);
+    if (fs.existsSync(nilmukh_LOGO_PATH)) {
+      return fs.readFileSync(nilmukh_LOGO_PATH);
     }
   } catch {
     /* fall through */
@@ -111,7 +111,7 @@ const THEME = {
 
 const CONTACT_INFO = {
   phone: '+91 63564 96735',
-  website: 'www.celestiajewels.com',
+  website: 'www.nilmukh.com',
 };
 
 const TERMS_AND_CONDITIONS = [
@@ -225,7 +225,7 @@ function buildCustomerInvoicePdfBuffer({
     };
 
     let y = M;
-    const logoBuf = loadCelestiaLogo();
+    const logoBuf = loadnilmukhLogo();
     const logoH = 36;
     const logoW = 120;
 

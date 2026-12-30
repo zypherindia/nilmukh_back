@@ -37,15 +37,15 @@ function pushInclusiveGstRows(summaryRows, {
   summaryRows.push([`Add: GST (${taxPercent}%)`, `+${money(gst)}`]);
 }
 
-const CELESTIA_LOGO_PATH = path.join(
+const nilmukh_LOGO_PATH = path.join(
   __dirname,
   '../../../assets/Logo/Logo.png',
 );
 
-function loadCelestiaLogo() {
+function loadnilmukhLogo() {
   try {
-    if (fs.existsSync(CELESTIA_LOGO_PATH)) {
-      return fs.readFileSync(CELESTIA_LOGO_PATH);
+    if (fs.existsSync(nilmukh_LOGO_PATH)) {
+      return fs.readFileSync(nilmukh_LOGO_PATH);
     }
   } catch {
     /* fall through */
@@ -82,7 +82,7 @@ const THEME = {
 
 const CONTACT_INFO = {
   phone: '+91 63564 96735',
-  website: 'www.celestiajewels.com',
+  website: 'www.nilmukh.com',
 };
 
 function addressLines(partyName, partyAddress) {
@@ -184,7 +184,7 @@ function buildPaymentReceiptPdfBuffer({
     };
 
     let y = M;
-    const logoBuf = loadCelestiaLogo();
+    const logoBuf = loadnilmukhLogo();
     const logoH = 36;
     const logoW = 120;
 

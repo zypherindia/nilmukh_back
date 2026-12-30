@@ -9,7 +9,7 @@ exports.validationSchema = {
   }),
 };
 
-/** Celestia storefront invoice — rose/gold classic PDF. */
+/** nilmukh storefront invoice — rose/gold classic PDF. */
 exports.controller = async (req, res, next, db) => {
   try {
     const data = await loadCustomerInvoiceData(db, {

@@ -42,7 +42,7 @@ function parseCharges(raw) {
 }
 
 /**
- * Shared invoice payload for Celestia + Eyoliz PDF routes.
+ * Shared invoice payload for nilmukh + Eyoliz PDF routes.
  */
 async function loadCustomerInvoiceData(db, { order_id, party_id }) {
   const order = await db.queryOne(

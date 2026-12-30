@@ -40,7 +40,7 @@ function addressLines(partyName, partyAddress) {
   });
 }
 
-/** Eyoliz brand — champagne / gold / charcoal (distinct from Celestia rose). */
+/** Eyoliz brand — champagne / gold / charcoal (distinct from nilmukh rose). */
 const THEME = {
   gold: '#B8956E',
   goldLight: '#D4B08C',
@@ -65,7 +65,7 @@ const TERMS_AND_CONDITIONS = [
 ];
 
 /**
- * Eyoliz invoice PDF — modern charcoal/gold layout (different from Celestia).
+ * Eyoliz invoice PDF — modern charcoal/gold layout (different from nilmukh).
  * WITHOUT BUNCHES + DISCOUNT columns.
  */
 function buildEyolizInvoicePdfBuffer({
