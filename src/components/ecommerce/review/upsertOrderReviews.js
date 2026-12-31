@@ -7,6 +7,7 @@ const {
   loadOrderForReview,
   loadReviewMediaMap,
   mapReviewRow,
+  moderateReviewText,
   replaceReviewMedia,
   upsertOverallReview,
   upsertReview,
@@ -16,8 +17,12 @@ const mediaSchema = Joi.array().items(
   Joi.object({
     file: Joi.string().max(500).required(),
     media_type: Joi.string().valid('image', 'video').required(),
+    sort_order: Joi.number().integer().min(0).optional(),
+    file_size: Joi.number().integer().positive().optional(),
+    mime_type: Joi.string().trim().max(100).allow('', null).optional(),
+    duration_seconds: Joi.number().min(0).allow(null).optional(),
   }),
-).max(8).default([]);
+).max(6).default([]);
 
 const reviewBodySchema = Joi.object({
   rating: Joi.number().integer().min(1).max(5).required(),
@@ -81,6 +86,7 @@ exports.controller = async (req, res, next, db) => {
 
     try {
       if (order_review) {
+        moderateReviewText(order_review.title, order_review.comment);
         const saved = await upsertOverallReview(db, {
           store_id: order.store_id,
           order_id,
@@ -94,6 +100,7 @@ exports.controller = async (req, res, next, db) => {
       }
 
       for (const item of ratedProducts) {
+        moderateReviewText(item.title, item.comment);
         const orderItem = itemsByProduct.get(item.product_id);
         if (!orderItem) {
           throw new ServerError(
