@@ -25,6 +25,7 @@ exports.validationSchema = {
     in_stock: Joi.boolean().optional().default(true),
     min_price: Joi.number().min(0).optional(),
     max_price: Joi.number().min(0).optional(),
+    new_arrival_days: Joi.number().integer().min(1).max(365).optional(),
     sort_by: Joi.string()
       .valid('priority', 'created_at', 'best_seller', 'random', 'price_asc', 'price_desc')
       .default('random'),
@@ -81,6 +82,7 @@ exports.controller = async (req, res, next, db) => {
     in_stock,
     min_price,
     max_price,
+    new_arrival_days,
     sort_by = 'random',
     shuffle_seed,
   } = req.customQuery;
@@ -140,6 +142,10 @@ exports.controller = async (req, res, next, db) => {
         OR p.name ILIKE '%' || ${pm.i(search)} || '%'
         OR p.slug ILIKE '%' || ${pm.i(search)} || '%'
       )`;
+    }
+
+    if (new_arrival_days) {
+      whereClause += ` AND p.created_at >= NOW() - make_interval(days => ${pm.i(Number(new_arrival_days))})`;
     }
 
     const hasMinPrice = min_price != null && min_price !== '';

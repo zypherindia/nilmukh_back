@@ -5,6 +5,7 @@ const ecommerceCustomerRoute = require('@/middleware/auth/ecommerceCustomerRoute
 
 const listEcommerceCategories = require('@/components/ecommerce/category/listEcommerceCategories');
 const listEcommerceProducts = require('@/components/ecommerce/product/listEcommerceProducts');
+const listNewArrivalProducts = require('@/components/ecommerce/product/listNewArrivalProducts');
 const listEcommerceProductTypes = require('@/components/ecommerce/product/listEcommerceProductTypes');
 const listEcommerceCollections = require('@/components/ecommerce/collection/listEcommerceCollections');
 const listSearchSuggestions = require('@/components/ecommerce/search/listSearchSuggestions');
@@ -52,6 +53,8 @@ const downloadCustomerOrderInvoice = require('@/components/ecommerce/order/downl
 const downloadEyolizOrderInvoice = require('@/components/ecommerce/order/downloadEyolizOrderInvoice');
 const downloadCustomerOrderProductPhotos = require('@/components/ecommerce/order/downloadCustomerOrderProductPhotos');
 const listProductReviews = require('@/components/ecommerce/review/listProductReviews');
+const listAllReviews = require('@/components/ecommerce/review/listAllReviews');
+const getReviewById = require('@/components/ecommerce/review/getReviewById');
 const getOrderReviews = require('@/components/ecommerce/review/getOrderReviews');
 const upsertOrderReviews = require('@/components/ecommerce/review/upsertOrderReviews');
 const uploadReviewMedia = require('@/components/ecommerce/review/uploadReviewMedia');
@@ -89,6 +92,12 @@ router.route('/search/suggestions')
     withDatabase(listSearchSuggestions.controller),
   );
 
+router.route('/products/new-arrivals')
+  .get(
+    validate(listNewArrivalProducts.validationSchema),
+    withDatabase(listNewArrivalProducts.controller),
+  );
+
 router.route('/products/similar/batch')
   .post(
     validate(listBatchSimilarEcommerceProducts.validationSchema),
@@ -113,11 +122,23 @@ router.route('/products/:slug')
     withDatabase(getEcommerceProduct.controller),
   );
 
+router.route('/reviews')
+  .get(
+    validate(listAllReviews.validationSchema),
+    withDatabase(listAllReviews.controller),
+  );
+
 router.route('/reviews/media')
   .post(
     ecommerceCustomerRoute,
     reviewMediaUpload.single('file'),
     uploadReviewMedia.controller,
+  );
+
+router.route('/reviews/:review_id')
+  .get(
+    validate(getReviewById.validationSchema),
+    withDatabase(getReviewById.controller),
   );
 
 router.route('/auth/check-mobile')
@@ -334,6 +355,11 @@ router.route('/orders/:order_id/reviews')
     ecommerceCustomerRoute,
     validate(getOrderReviews.validationSchema),
     withDatabase(getOrderReviews.controller),
+  )
+  .post(
+    ecommerceCustomerRoute,
+    validate(upsertOrderReviews.validationSchema),
+    withDatabase(upsertOrderReviews.controller),
   )
   .put(
     ecommerceCustomerRoute,
