@@ -146,7 +146,7 @@ async function printDryRunSummary(client, schema) {
   console.log(`  product_category_images  : ${CATEGORIES.length} per store (real HTTPS images)`);
   console.log(`  product_units            : 6 per store`);
   console.log(`  product_variants         : 16 per store`);
-  console.log(`  products                 : ${PRODUCTS.length} unique women's imitation jewellery products`);
+  console.log(`  products (reset + seed)  : clears old products, then inserts ${PRODUCTS.length} categorized items`);
   console.log(`  product_store_details    : ${PRODUCTS.length * 2} (pricing for both stores, show_on_web=true)`);
   console.log(`  product_images           : ${PRODUCTS.length * 2} (2 real HTTPS photos per product)`);
   console.log(`  inventory_transactions   : ${PRODUCTS.length * 2} (auto-updates inventories via trigger)`);
@@ -230,8 +230,19 @@ async function seedAll(client, schema) {
   ];
 
   const stores = [];
-  for (const def of storeDefs) {
-    const { rows: existing } = await client.query('SELECT id, name, prefix FROM stores WHERE name = $1 LIMIT 1', [def.name]);
+  for (let sIdx = 0; sIdx < storeDefs.length; sIdx += 1) {
+    const def = storeDefs[sIdx];
+    let existing = [];
+    if (sIdx === 0) {
+      const res = await client.query(
+        'SELECT id, name, prefix FROM stores WHERE is_ecommarce = true ORDER BY created_at ASC LIMIT 1',
+      );
+      existing = res.rows;
+    }
+    if (!existing[0]) {
+      const res = await client.query('SELECT id, name, prefix FROM stores WHERE name = $1 LIMIT 1', [def.name]);
+      existing = res.rows;
+    }
     if (existing[0]) {
       stores.push(existing[0]);
     } else {
@@ -352,11 +363,24 @@ async function seedAll(client, schema) {
     for (const cat of CATEGORIES) {
       let parentId;
       const { rows: existingParent } = await client.query(
-        'SELECT id FROM product_categories WHERE store_id = $1 AND lower(trim(name)) = lower(trim($2)) AND parent_id IS NULL LIMIT 1',
-        [store.id, cat.name],
+        `SELECT id FROM product_categories
+         WHERE store_id = $1
+           AND (
+             (lower(trim(name)) = lower(trim($2)) AND parent_id IS NULL)
+             OR lower(trim(COALESCE(prefix, ''))) = lower(trim($3))
+             ${schema.hasCol('product_categories', 'slug') ? "OR lower(trim(COALESCE(slug, ''))) = lower(trim($4))" : ''}
+           )
+         LIMIT 1`,
+        schema.hasCol('product_categories', 'slug')
+          ? [store.id, cat.name, cat.prefix, cat.slug]
+          : [store.id, cat.name, cat.prefix],
       );
       if (existingParent[0]) {
         parentId = existingParent[0].id;
+        await client.query(
+          'UPDATE product_categories SET name = $1, is_active = true WHERE id = $2',
+          [cat.name, parentId],
+        );
       } else {
         const created = await insertRow(
           client,
@@ -403,11 +427,24 @@ async function seedAll(client, schema) {
       for (const sub of cat.subcategories) {
         let subId;
         const { rows: existingSub } = await client.query(
-          'SELECT id FROM product_categories WHERE store_id = $1 AND lower(trim(name)) = lower(trim($2)) AND parent_id = $3 LIMIT 1',
-          [store.id, sub.name, parentId],
+          `SELECT id FROM product_categories
+           WHERE store_id = $1
+             AND (
+               (lower(trim(name)) = lower(trim($2)) AND parent_id = $3)
+               OR lower(trim(COALESCE(prefix, ''))) = lower(trim($4))
+               ${schema.hasCol('product_categories', 'slug') ? "OR lower(trim(COALESCE(slug, ''))) = lower(trim($5))" : ''}
+             )
+           LIMIT 1`,
+          schema.hasCol('product_categories', 'slug')
+            ? [store.id, sub.name, parentId, sub.prefix, sub.slug]
+            : [store.id, sub.name, parentId, sub.prefix],
         );
         if (existingSub[0]) {
           subId = existingSub[0].id;
+          await client.query(
+            'UPDATE product_categories SET name = $1, parent_id = $2, is_active = true WHERE id = $3',
+            [sub.name, parentId, subId],
+          );
         } else {
           const createdSub = await insertRow(
             client,
@@ -491,7 +528,73 @@ async function seedAll(client, schema) {
     }
   }
 
-  // 10. Products (120 real fashion items) + product_store_details + product_images + stock + barcodes
+/**
+ * Remove all existing products and dependent rows safely so stale/uncategorized
+ * products are cleared before regenerating the categorized catalog.
+ */
+async function resetOldProducts(client, schema, bump) {
+  if (!schema.hasTable('products')) return;
+
+  if (schema.hasCol('products', 'associated_product_id')) {
+    await client.query('UPDATE products SET associated_product_id = NULL WHERE associated_product_id IS NOT NULL');
+  }
+
+  const productDependentTables = [
+    'review_media',
+    'reviews',
+    'order_items',
+    'cart_items',
+    'transaction_items',
+    'quotation_items',
+    'supplier_po_items',
+    'stock_count_items',
+    'stock_product_varients',
+    'product_change_logs',
+    'product_party_price',
+    'product_launches',
+    'new_arrival',
+    'barcodes',
+    'inventory_transactions',
+    'inventories',
+    'product_images',
+    'product_store_details',
+  ];
+
+  for (const table of productDependentTables) {
+    if (!schema.hasTable(table)) continue;
+    await client.query(`DELETE FROM ${quoteIdent(table)}`);
+  }
+
+  if (schema.hasTable('notifications') && schema.hasCol('notifications', 'product_id')) {
+    await client.query('DELETE FROM notifications WHERE product_id IS NOT NULL');
+  }
+
+  // Fallback for any other live table with a foreign key referencing products(id)
+  const { rows: fkRows } = await client.query(`
+    SELECT DISTINCT tc.relname AS table_name, a.attname AS column_name
+    FROM pg_constraint c
+    JOIN pg_class tc ON tc.oid = c.conrelid
+    JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+    WHERE c.contype = 'f'
+      AND tn.nspname = 'public'
+      AND c.confrelid = 'public.products'::regclass
+      AND tc.relname <> 'products'
+  `);
+
+  for (const fk of fkRows) {
+    await client.query(
+      `DELETE FROM ${quoteIdent(fk.table_name)} WHERE ${quoteIdent(fk.column_name)} IS NOT NULL`,
+    );
+  }
+
+  const { rowCount } = await client.query('DELETE FROM products');
+  if (rowCount > 0) bump('products_removed', rowCount);
+}
+
+  // 10. Remove old products, then regenerate 120 categorized products + store details + images + stock + barcodes
+  await resetOldProducts(client, schema, bump);
+
   const seededProducts = [];
   for (let i = 0; i < PRODUCTS.length; i += 1) {
     const p = PRODUCTS[i];
@@ -499,53 +602,52 @@ async function seedAll(client, schema) {
     const primarySubCatId = categoryMap.get(`${primaryStore.id}:${p.sub_category_slug}`);
     const defaultUnitId = unitIdsByStore.get(primaryStore.id)?.[4] || null; // Box of 6
 
-    const { rows: existing } = await client.query(
-      'SELECT id, name FROM products WHERE slug = $1 OR name = $2 LIMIT 1',
-      [p.slug, p.sku_name],
-    );
-
-    let productId = existing[0]?.id;
-    let isNew = false;
-
-    if (!productId) {
-      const created = await insertRow(
-        client,
-        schema,
-        'products',
-        {
-          name: p.sku_name,
-          description: p.description,
-          category_id: primaryCatId,
-          sub_category_id: primarySubCatId,
-          is_raw_product: false,
-          unit_id: defaultUnitId,
-          qty: p.qty,
-          product_title: p.product_title,
-          short_description: p.short_description,
-          long_description: p.long_description,
-          slug: p.slug,
-          highlights: JSON.stringify(p.highlights),
-          specifications: JSON.stringify(p.specifications),
-          seo_title: p.seo_title,
-          seo_description: p.seo_description,
-          meta: JSON.stringify({
-            supplier_code: p.supplier_code,
-            model: p.model,
-            variant: p.variant,
-          }),
-        },
-        { returning: 'id' },
-      );
-      productId = created.id;
-      isNew = true;
-      bump('products');
+    if (!primaryCatId) {
+      throw new Error(`Missing category mapping for slug "${p.category_slug}" on primary store`);
     }
+
+    const created = await insertRow(
+      client,
+      schema,
+      'products',
+      {
+        name: p.sku_name,
+        sku: p.sku_name,
+        supplier_code: p.supplier_code,
+        model: p.model,
+        description: p.description,
+        category_id: primaryCatId,
+        sub_category_id: primarySubCatId || null,
+        is_raw_product: false,
+        unit_id: defaultUnitId,
+        qty: p.qty,
+        product_title: p.product_title,
+        short_description: p.short_description,
+        long_description: p.long_description,
+        slug: p.slug,
+        highlights: JSON.stringify(p.highlights),
+        specifications: JSON.stringify(p.specifications),
+        seo_title: p.seo_title,
+        seo_description: p.seo_description,
+        meta: JSON.stringify({
+          supplier_code: p.supplier_code,
+          model: p.model,
+          variant: p.variant,
+        }),
+      },
+      { returning: 'id' },
+    );
+    const productId = created.id;
+    const isNew = true;
+    bump('products');
 
     seededProducts.push({ ...p, id: productId });
 
-    // Store-specific pricing & web visibility
+    // Store-specific pricing, category, unit, variant & web visibility
     for (const store of stores) {
       const branchBump = store.id === primaryStore.id ? 0 : 20;
+      const storeCatId = categoryMap.get(`${store.id}:${p.category_slug}`) || primaryCatId;
+      const storeUnitId = unitIdsByStore.get(store.id)?.[4] || defaultUnitId;
       await insertRow(
         client,
         schema,
@@ -553,6 +655,9 @@ async function seedAll(client, schema) {
         {
           product_id: productId,
           store_id: store.id,
+          category_id: storeCatId,
+          unit_id: storeUnitId,
+          variant: p.variant,
           purchase_price: p.purchase_price,
           purchase_fifo_rate: p.purchase_price,
           wholes_saller_price: p.wholes_saller_price + branchBump,
@@ -565,7 +670,15 @@ async function seedAll(client, schema) {
           created_by: adminUser.id,
           updated_by: adminUser.id,
         },
-        { onConflict: 'ON CONFLICT (product_id, store_id) DO NOTHING', returning: 'id' },
+        {
+          onConflict: `ON CONFLICT (product_id, store_id) DO UPDATE SET
+            category_id = EXCLUDED.category_id,
+            unit_id = EXCLUDED.unit_id,
+            variant = EXCLUDED.variant,
+            is_active = EXCLUDED.is_active,
+            show_on_web = EXCLUDED.show_on_web`,
+          returning: 'id',
+        },
       );
       bump('product_store_details');
     }
@@ -584,7 +697,7 @@ async function seedAll(client, schema) {
       }
     }
 
-    // Initial stock via inventory_transactions (trigger updates inventories table automatically)
+    // Initial stock via inventory_transactions + direct inventories upsert
     if (isNew && schema.hasTable('inventory_transactions')) {
       for (const store of stores) {
         const stockQty = store.id === primaryStore.id ? p.initial_stock : Math.max(15, Math.floor(p.initial_stock * 0.6));
@@ -597,12 +710,28 @@ async function seedAll(client, schema) {
             product_id: productId,
             type: 'in',
             quantity: stockQty,
+            boxes: stockQty,
+            qty_per_box: 1,
             remark: 'Initial opening stock seed',
             created_by: adminUser.id,
           },
           { returning: 'id' },
         );
         bump('inventory_transactions');
+
+        if (schema.hasTable('inventories')) {
+          await client.query(
+            `
+              INSERT INTO inventories (store_id, product_id, stock, stock_boxes)
+              VALUES ($1, $2, $3, $3)
+              ON CONFLICT (store_id, product_id) DO UPDATE
+              SET stock = GREATEST(inventories.stock, EXCLUDED.stock),
+                  stock_boxes = GREATEST(inventories.stock_boxes, EXCLUDED.stock_boxes)
+            `,
+            [store.id, productId, stockQty],
+          );
+          bump('inventories');
+        }
       }
     }
 
