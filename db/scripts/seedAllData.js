@@ -865,6 +865,15 @@ async function resetOldProducts(client, schema, bump) {
   const customerAddresses = [];
   if (schema.hasTable('customer_addresses')) {
     for (const c of customers.slice(0, 6)) {
+      const { rows: existingAddr } = await client.query(
+        'SELECT id FROM customer_addresses WHERE party_id = $1 ORDER BY is_default DESC, created_at ASC LIMIT 1',
+        [c.id],
+      );
+      if (existingAddr[0]) {
+        customerAddresses.push({ id: existingAddr[0].id, party_id: c.id });
+        continue;
+      }
+
       const addr = await insertRow(
         client,
         schema,
@@ -880,7 +889,7 @@ async function resetOldProducts(client, schema, bump) {
           country: 'India',
           is_default: true,
         },
-        { returning: 'id' },
+        { onConflict: 'ON CONFLICT DO NOTHING', returning: 'id' },
       );
       if (addr) {
         customerAddresses.push({ id: addr.id, party_id: c.id });
