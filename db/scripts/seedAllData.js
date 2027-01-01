@@ -1033,14 +1033,44 @@ async function resetOldProducts(client, schema, bump) {
       { acc: bankAcc.id, type: 'credit', category: 'other', amount: 50000, desc: 'Razorpay ecommerce weekly settlement', party: null },
       { acc: cashAcc.id, type: 'credit', category: 'party_payment', amount: 22500, desc: 'Counter cash receipt from Vogue Boutique', party: customers[2]?.id },
     ];
+    const { rows: triggerRows } = await client.query(
+      `SELECT 1
+       FROM pg_trigger t
+       JOIN pg_class c ON c.oid = t.tgrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+         AND c.relname = 'account_transactions'
+         AND t.tgname = 'trg_account_transactions_serial_number'
+         AND NOT t.tgisinternal
+       LIMIT 1`,
+    );
+    const hasSerialTrigger = triggerRows.length > 0;
+    let nextSerial = 1;
+    if (!hasSerialTrigger) {
+      const { rows: maxRows } = await client.query(
+        `SELECT COALESCE(MAX(serial_number::bigint), 0) + 1 AS next_serial
+         FROM account_transactions
+         WHERE serial_number::text ~ '^[0-9]+$'`,
+      );
+      nextSerial = Number(maxRows[0]?.next_serial || 1);
+    }
+
     for (let i = 0; i < acctTxDefs.length; i += 1) {
       const tx = acctTxDefs[i];
+      const { rows: existingAcctTx } = await client.query(
+        `SELECT id FROM account_transactions
+         WHERE account_id = $1 AND type = $2 AND category = $3 AND amount = $4 AND description = $5
+         LIMIT 1`,
+        [tx.acc, tx.type, tx.category, tx.amount, tx.desc],
+      );
+      if (existingAcctTx[0]) continue;
+
       await insertRow(
         client,
         schema,
         'account_transactions',
         {
-          serial_number: i + 1,
+          serial_number: hasSerialTrigger ? undefined : nextSerial++,
           account_id: tx.acc,
           type: tx.type,
           category: tx.category,
