@@ -1043,6 +1043,13 @@ async function seedAll(client, schema) {
   // 20. Supplier PO & Items
   if (schema.hasTable('supplier_po') && suppliers.length) {
     for (let s = 0; s < 2; s += 1) {
+      const poNumber = `PO-NM-2026-${String(s + 1).padStart(3, '0')}`;
+      const { rows: existingPo } = await client.query(
+        'SELECT id FROM supplier_po WHERE po_number = $1 LIMIT 1',
+        [poNumber],
+      );
+      if (existingPo[0]) continue;
+
       const poItems = seededProducts.slice(s * 4, s * 4 + 4);
       const totalAmount = poItems.reduce((sum, prod) => sum + prod.purchase_price * 12, 0);
       const po = await insertRow(
@@ -1050,12 +1057,12 @@ async function seedAll(client, schema) {
         schema,
         'supplier_po',
         {
-          po_number: `PO-NM-2026-${String(s + 1).padStart(3, '0')}`,
+          po_number: poNumber,
           date: new Date(),
           store_id: primaryStore.id,
           party_id: suppliers[s % suppliers.length].id,
           supplier_id: suppliers[s % suppliers.length].id,
-          status: s === 0 ? 'approved' : 'pending',
+          status: 'pending',
           total_amount: totalAmount,
           remark: 'Seasonal restock purchase order',
           created_by: adminUser.id,
