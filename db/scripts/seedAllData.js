@@ -956,6 +956,13 @@ async function seedAll(client, schema) {
   if (schema.hasTable('transactions')) {
     for (let b = 0; b < 6; b += 1) {
       const isPurchase = b < 2;
+      const txNumber = `${isPurchase ? 'PUR' : 'SAL'}-${String(b + 1).padStart(4, '0')}`;
+      const { rows: existingTx } = await client.query(
+        'SELECT id FROM transactions WHERE transaction_number = $1 LIMIT 1',
+        [txNumber],
+      );
+      if (existingTx[0]) continue;
+
       const party = isPurchase ? suppliers[b % suppliers.length] : customers[b % customers.length];
       const lineItems = seededProducts.slice(b * 3, b * 3 + 3);
       const subtotal = lineItems.reduce((sum, prod) => {
@@ -971,7 +978,7 @@ async function seedAll(client, schema) {
         'transactions',
         {
           serial_number: 1001 + b,
-          transaction_number: `${isPurchase ? 'PUR' : 'SAL'}-${String(b + 1).padStart(4, '0')}`,
+          transaction_number: txNumber,
           store_id: primaryStore.id,
           party_id: party.id,
           type: isPurchase ? 'purchase' : 'sale',
