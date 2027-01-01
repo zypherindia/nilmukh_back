@@ -251,8 +251,8 @@ async function seedAll(client, schema) {
   const userDefs = [
     { name: 'root', phone_number: adminPhone, email: `${adminPhone}@nilmukh.com`, password: adminPasswordHash, is_root_user: true, type: 'manager' },
     { name: 'Aarav Patel', phone_number: '9876511111', email: 'aarav.manager@nilmukh.com', password: staffPasswordHash, is_root_user: false, type: 'manager' },
-    { name: 'Priya Shah', phone_number: '9876522222', email: 'priya.sales@nilmukh.com', password: staffPasswordHash, is_root_user: false, type: 'sales' },
-    { name: 'Rohan Mehta', phone_number: '9876533333', email: 'rohan.accounts@nilmukh.com', password: staffPasswordHash, is_root_user: false, type: 'accountant' },
+    { name: 'Priya Shah', phone_number: '9876522222', email: 'priya.sales@nilmukh.com', password: staffPasswordHash, is_root_user: false, type: 'manager' },
+    { name: 'Rohan Mehta', phone_number: '9876533333', email: 'rohan.accounts@nilmukh.com', password: staffPasswordHash, is_root_user: false, type: 'scanner' },
   ];
 
   const users = [];
@@ -614,6 +614,7 @@ async function seedAll(client, schema) {
         'barcodes',
         {
           product_id: productId,
+          code: `SEED-${1001 + i}`,
           quantity: p.qty,
           created_by: adminUser.id,
           updated_by: adminUser.id,
@@ -683,10 +684,19 @@ async function seedAll(client, schema) {
           discount: def.discount,
           opening_balance: def.opening,
           balance: def.opening,
-          type: 'party',
+          type: def.role === 'Supplier' ? 'supplier' : 'customer',
+          deal_type:
+            def.role === 'Supplier'
+              ? 'supplier'
+              : def.role === 'Wholesaler'
+                ? 'wholes_seller'
+                : def.role === 'Reseller'
+                  ? 'reseller'
+                  : 'retailer',
           category_id: partyCatMap.get(def.role) || null,
-          courier: def.courier,
+          courier: JSON.stringify(def.courier),
           lead_type: def.lead,
+          priority_type: 'a',
           app_allow: true,
           meta: JSON.stringify({ role: def.role, gstin: `24AAAC${shortId()}1Z5` }),
           created_by: adminUser.id,
@@ -703,7 +713,7 @@ async function seedAll(client, schema) {
         client,
         schema,
         'party_numbers',
-        { party_id: party.id, phone_number: def.phone },
+        { store_id: primaryStore.id, party_id: party.id, number: def.phone, created_by: adminUser.id, updated_by: adminUser.id },
         { onConflict: 'ON CONFLICT DO NOTHING', returning: 'id' },
       );
       bump('party_numbers');
@@ -753,6 +763,7 @@ async function seedAll(client, schema) {
         'product_party_price',
         {
           product_id: prod.id,
+          product_ids: [prod.id],
           party_id: sup.id,
           store_id: primaryStore.id,
           price: prod.purchase_price,
@@ -788,6 +799,7 @@ async function seedAll(client, schema) {
               visible_from: visibleFrom,
               visible_upto: visibleUpto,
               product_id: prod.id,
+          product_ids: [prod.id],
               store_id: primaryStore.id,
             },
             { returning: 'id' },
@@ -804,6 +816,7 @@ async function seedAll(client, schema) {
         'new_arrival',
         {
           product_id: prod.id,
+          product_ids: [prod.id],
           priority_type: ['a', 'b', 'c'][i % 3],
           title: prod.product_title,
           body: prod.short_description,
@@ -957,7 +970,8 @@ async function seedAll(client, schema) {
         schema,
         'transactions',
         {
-          serial_number: `NM-${isPurchase ? 'PUR' : 'SAL'}-${2026}-${String(b + 1).padStart(4, '0')}`,
+          serial_number: 1001 + b,
+          transaction_number: `${isPurchase ? 'PUR' : 'SAL'}-${String(b + 1).padStart(4, '0')}`,
           store_id: primaryStore.id,
           party_id: party.id,
           type: isPurchase ? 'purchase' : 'sale',
@@ -987,6 +1001,7 @@ async function seedAll(client, schema) {
             {
               transaction_id: tx.id,
               product_id: prod.id,
+          product_ids: [prod.id],
               quantity: 6,
               price: rate,
               discount: 0,
@@ -1005,7 +1020,7 @@ async function seedAll(client, schema) {
             schema,
             'transaction_history',
             {
-              transaction_id: tx.id,
+              bill_id: tx.id,
               action: 'created',
               remark: 'Seeded transaction record',
               created_by: adminUser.id,
@@ -1029,6 +1044,7 @@ async function seedAll(client, schema) {
         'supplier_po',
         {
           po_number: `PO-NM-2026-${String(s + 1).padStart(3, '0')}`,
+          date: new Date(),
           store_id: primaryStore.id,
           party_id: suppliers[s % suppliers.length].id,
           supplier_id: suppliers[s % suppliers.length].id,
@@ -1051,6 +1067,7 @@ async function seedAll(client, schema) {
               {
                 po_id: po.id,
                 product_id: prod.id,
+          product_ids: [prod.id],
                 quantity: 12,
                 rate: prod.purchase_price,
                 amount: prod.purchase_price * 12,
@@ -1095,6 +1112,7 @@ async function seedAll(client, schema) {
               {
                 quotation_id: quotation.id,
                 product_id: prod.id,
+          product_ids: [prod.id],
                 quantity: 6,
                 price: prod.wholes_saller_price,
                 discount: 0,
@@ -1138,6 +1156,7 @@ async function seedAll(client, schema) {
               {
                 cart_id: cart.id,
                 product_id: prod.id,
+          product_ids: [prod.id],
                 quantity: 2,
                 price: prod.retailer_price,
               },
@@ -1206,6 +1225,7 @@ async function seedAll(client, schema) {
             {
               order_id: order.id,
               product_id: prod.id,
+          product_ids: [prod.id],
               quantity: 2,
               price: prod.retailer_price,
               discount: 0,
@@ -1385,6 +1405,7 @@ async function seedAll(client, schema) {
             {
               stock_count_id: sc.id,
               product_id: prod.id,
+          product_ids: [prod.id],
               expected_quantity: prod.initial_stock,
               counted_quantity: prod.initial_stock,
               difference: 0,
@@ -1405,9 +1426,9 @@ async function seedAll(client, schema) {
         title: 'Welcome 10% Off',
         description: 'Flat 10% off on your first online order above ₹1,500.',
         scope: 'general',
-        discount_type: 'percentage',
+        discount_type: 'percent',
         discount_value: 10,
-        discount: JSON.stringify({ type: 'percentage', value: 10 }),
+        discount: JSON.stringify({ type: 'percent', ranges: [{ min: 1500, value: 10 }] }),
         max_discount_amount: 1000,
         min_order_amount: 1500,
         is_auto_apply: false,
@@ -1420,9 +1441,9 @@ async function seedAll(client, schema) {
         title: 'Festive ₹500 Off',
         description: 'Save ₹500 on festive orders above ₹5,000.',
         scope: 'general',
-        discount_type: 'fixed',
+        discount_type: 'flat',
         discount_value: 500,
-        discount: JSON.stringify({ type: 'fixed', value: 500 }),
+        discount: JSON.stringify({ type: 'flat', ranges: [{ min: 5000, value: 500 }] }),
         max_discount_amount: 500,
         min_order_amount: 5000,
         is_auto_apply: false,
@@ -1435,9 +1456,9 @@ async function seedAll(client, schema) {
         title: 'Bulk Wholesale 15% Off',
         description: '15% discount for wholesale orders above ₹25,000.',
         scope: 'general',
-        discount_type: 'percentage',
+        discount_type: 'percent',
         discount_value: 15,
-        discount: JSON.stringify({ type: 'percentage', value: 15 }),
+        discount: JSON.stringify({ type: 'percent', ranges: [{ min: 25000, value: 15 }] }),
         max_discount_amount: 5000,
         min_order_amount: 25000,
         is_auto_apply: false,
