@@ -229,30 +229,28 @@ async function seedAll(client, schema) {
     },
   ];
 
-  const stores = [];
-  for (let sIdx = 0; sIdx < storeDefs.length; sIdx += 1) {
+  const { rows: existingStores } = await client.query(
+    'SELECT id, name, prefix, is_ecommarce FROM stores ORDER BY is_ecommarce DESC, created_at ASC',
+  );
+  const stores = [...existingStores];
+  const existingStoreIds = new Set(stores.map((s) => s.id));
+
+  for (let sIdx = 0; sIdx < storeDefs.length && stores.length < 2; sIdx += 1) {
     const def = storeDefs[sIdx];
-    let existing = [];
-    if (sIdx === 0) {
-      const res = await client.query(
-        'SELECT id, name, prefix FROM stores WHERE is_ecommarce = true ORDER BY created_at ASC LIMIT 1',
-      );
-      existing = res.rows;
-    }
-    if (!existing[0]) {
-      const res = await client.query('SELECT id, name, prefix FROM stores WHERE name = $1 LIMIT 1', [def.name]);
-      existing = res.rows;
-    }
-    if (existing[0]) {
-      stores.push(existing[0]);
-    } else {
-      const created = await insertRow(client, schema, 'stores', def, { returning: 'id, name, prefix' });
-      stores.push(created);
-      bump('stores');
+    const alreadyPresent = stores.some(
+      (s) => s.name === def.name || (sIdx === 0 && s.is_ecommarce),
+    );
+    if (!alreadyPresent) {
+      const created = await insertRow(client, schema, 'stores', def, { returning: 'id, name, prefix, is_ecommarce' });
+      if (!existingStoreIds.has(created.id)) {
+        stores.push(created);
+        existingStoreIds.add(created.id);
+        bump('stores');
+      }
     }
   }
-  const primaryStore = stores[0];
-  const secondaryStore = stores[1];
+  const primaryStore = stores.find((s) => s.is_ecommarce) || stores[0];
+  const secondaryStore = stores.find((s) => s.id !== primaryStore.id) || stores[0];
 
   // 3. Users
   const adminPhone = process.env.ADMIN_PHONE || '1234567890';
@@ -378,8 +376,13 @@ async function seedAll(client, schema) {
       if (existingParent[0]) {
         parentId = existingParent[0].id;
         await client.query(
-          'UPDATE product_categories SET name = $1, is_active = true WHERE id = $2',
-          [cat.name, parentId],
+          `UPDATE product_categories
+           SET name = $1,
+               is_active = true,
+               product_type = COALESCE(product_type, $2::product_type),
+               category_type_id = COALESCE(category_type_id, $3)
+           WHERE id = $4`,
+          [cat.name, cat.product_type, categoryTypeIds.get(`${store.id}:${cat.type}`) || null, parentId],
         );
       } else {
         const created = await insertRow(
@@ -409,7 +412,7 @@ async function seedAll(client, schema) {
       if (schema.hasTable('product_category_images') && cat.image) {
         const imgUrl = store.id === primaryStore.id
           ? cat.image
-          : `${cat.image}&store=${store.prefix.toLowerCase()}`;
+          : `${cat.image}&store=${String(store.prefix || store.id).toLowerCase()}`;
         await insertRow(
           client,
           schema,
@@ -683,14 +686,19 @@ async function resetOldProducts(client, schema, bump) {
       bump('product_store_details');
     }
 
-    // Product images (2 real HTTPS Unsplash URLs per product)
+    // Product images (2 unique HTTPS Unsplash URLs per product)
     if (isNew && schema.hasTable('product_images')) {
-      for (const imgUrl of p.images) {
+      for (let imgIdx = 0; imgIdx < p.images.length; imgIdx += 1) {
         await insertRow(
           client,
           schema,
           'product_images',
-          { product_id: productId, image: imgUrl },
+          {
+            product_id: productId,
+            image: p.images[imgIdx],
+            is_primary: imgIdx === 0,
+            sequence_no: imgIdx + 1,
+          },
           { onConflict: 'ON CONFLICT DO NOTHING', returning: 'id' },
         );
         bump('product_images');

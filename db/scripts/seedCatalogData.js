@@ -486,8 +486,10 @@ function buildProducts() {
         const supplierCode = SUPPLIER_CODES[(idx - 1) % SUPPLIER_CODES.length];
         const skuName = `JW-${sub.prefix}-${model}-${String(variant).replace(/\s+/g, '').toUpperCase().slice(0, 6)}`;
         const slug = `${sub.slug}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${idx}`;
-        const primaryImage = pool[i % pool.length];
-        const secondaryImage = pool[(i + 1) % pool.length];
+        const primaryBase = pool[i % pool.length];
+        const secondaryBase = pool[(i + 1) % pool.length];
+        const primaryImage = `${primaryBase}&pid=${idx}-1`;
+        const secondaryImage = `${secondaryBase}&pid=${idx}-2`;
 
         products.push({
           sku_name: skuName,
@@ -518,13 +520,13 @@ function buildProducts() {
             'Gift-ready anti-tarnish pouch packaging',
           ],
           specifications: [
-            { name: 'Base Material', value: baseMaterial },
-            { name: 'Plating / Finish', value: plating },
-            { name: 'Color / Tone', value: variant },
-            { name: 'Size / Length', value: sizeSpec },
-            { name: 'Ideal For', value: 'Women' },
-            { name: 'Occasion', value: 'Daily Wear, Party, Festive & Gifting' },
-            { name: 'Care', value: 'Store in airtight pouch; avoid direct perfume spray' },
+            { specification_name: 'Base Material', specification_value: baseMaterial },
+            { specification_name: 'Plating / Finish', specification_value: plating },
+            { specification_name: 'Color / Tone', specification_value: variant },
+            { specification_name: 'Size / Length', specification_value: sizeSpec },
+            { specification_name: 'Ideal For', specification_value: 'Women' },
+            { specification_name: 'Occasion', specification_value: 'Daily Wear, Party, Festive & Gifting' },
+            { specification_name: 'Care', specification_value: 'Store in airtight pouch; avoid direct perfume spray' },
           ],
           seo_title: `${title} - ${variant} | Women Imitation Jewellery`,
           seo_description: `Shop ${title} in ${variant}. ${baseMaterial}, ${plating}. Demi-fine & imitation jewellery at wholesale and retail prices.`,
